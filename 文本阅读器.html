@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>文本阅读器</title>
+<style>
+  :root {
+    --bg: #f5f7fa; --card: #fff; --border: #e2e8f0; --text: #1e293b;
+    --muted: #64748b; --accent: #2563eb; --accent-hover: #1d4ed8;
+    --accent-soft: #eff6ff; --ok: #059669; --ok-soft: #ecfdf5;
+    --warn: #b45309; --warn-soft: #fffbeb; --shadow: 0 1px 3px rgba(15,23,42,.06);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; }
+  header { background: var(--card); border-bottom: 1px solid var(--border); padding: 14px 24px; }
+  .head-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+  h1 { margin: 0 0 2px; font-size: 20px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px;
+    border-radius: 99px; background: var(--accent-soft); color: var(--accent); vertical-align: middle; }
+  .status { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ok); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  button { font: inherit; font-size: 13px; padding: 7px 13px; border: 1px solid var(--border);
+    border-radius: 7px; background: var(--card); color: var(--text); cursor: pointer; transition: .15s; }
+  button:hover { border-color: #93c5fd; background: var(--accent-soft); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); }
+  .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 24px 24px; max-width: 1400px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); padding: 16px; }
+  .card h2 { margin: 0 0 10px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .num { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center;
+    border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
+  .toolbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .toolbar button { font-size: 12px; padding: 5px 9px; }
+  textarea { width: 100%; height: 300px; resize: vertical; border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px; font: inherit; font-size: 13px; color: var(--text); outline: none; }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.10); }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; justify-content: space-between; gap: 8px; }
+  .meta .over { color: #dc2626; font-weight: 600; }
+  .notice { font-size: 12px; color: var(--muted); background: #f8fafc; border: 1px solid var(--border);
+    border-radius: 7px; padding: 8px 10px; margin-top: 10px; }
+  .result { height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 14px; background: #fcfdff; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
+  .placeholder { color: var(--muted); font-size: 13px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 4px;
+    background: var(--accent-soft); color: var(--accent); margin-right: 6px; }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .conclusion { margin: 10px 0 6px; font-weight: 600; }
+  .points { margin: 6px 0 0; padding-left: 20px; }
+  .points li { margin: 3px 0; }
+  .footer-line { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--border);
+    font-size: 12px; color: var(--muted); }
+  .chunk-box { border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; margin: 8px 0; background: #fff; }
+  .chunk-label { font-size: 11.5px; color: var(--accent); font-weight: 600; margin-bottom: 3px; }
+  .qa-row { display: flex; gap: 8px; margin-top: 10px; }
+  .qa-row input { flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px;
+    font: inherit; font-size: 13px; outline: none; }
+  .qa-row input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.10); }
+  .section-label { font-size: 12px; color: var(--muted); margin: 14px 0 6px; font-weight: 600; }
+  footer { font-size: 12px; color: var(--muted); text-align: center; padding: 0 24px 20px; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-row">
+    <div>
+      <h1>文本阅读器 <span class="badge">工具：清洗 · 分块 · 统计 · 要点初筛</span></h1>
+      <p>对粘贴或载入的文本做结构化阅读；严格只依据原文作答，原文未提及的内容不编造。</p>
+    </div>
+    <div class="status"><span class="dot"></span>纯本地运行 · 无需联网 · 不上传</div>
+  </div>
+</header>
+
+<div class="layout">
+  <section class="card">
+    <h2><span class="num">1</span>输入文本</h2>
+    <div class="toolbar">
+      <button id="btn-sample">填入示例</button>
+      <button id="btn-pick">选择 .txt / .md 文件</button>
+      <button id="btn-clear">清空</button>
+      <input type="file" id="file-input" accept=".txt,.md,text/plain" style="display:none">
+    </div>
+    <textarea id="raw" placeholder="在这里粘贴文本，或点击上方「选择 .txt / .md 文件」载入……"></textarea>
+    <div class="meta"><span id="count">当前 0 字</span><span>单次上限 8000 字</span></div>
+    <div class="notice">输入仅在本机浏览器内处理：不访问网络、不写入文件、不保留历史记录。支持 UTF-8 编码的纯文本。</div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">2</span>阅读结果</h2>
+    <div class="toolbar">
+      <button class="primary" data-task="summary">总结</button>
+      <button data-task="key_points">提炼要点</button>
+      <button data-task="stats">字数统计</button>
+      <button data-task="chunks">分块查看</button>
+    </div>
+    <div class="result" id="result"><div class="placeholder">载入文本后，点击上方按钮执行阅读；也可在下方直接基于原文提问。</div></div>
+    <div class="section-label">基于原文提问</div>
+    <div class="qa-row">
+      <input id="question" type="text" placeholder="例如：单次最多借几册？支持 PDF 吗？">
+      <button class="primary" id="btn-ask">提问</button>
+    </div>
+  </section>
+</div>
+
+<footer>配套文件：<code>SKILL.md</code>（技能规范）｜<code>scripts/text_reader.py</code>（同算法脚本版）｜<code>试练文本.txt</code>（验收样本）</footer>
+
+<script>
+(function () {
+  "use strict";
+  const MAX_CHARS = 8000;
+  const CHUNK_SIZE = 500;
+  const rawEl = document.getElementById("raw");
+  const countEl = document.getElementById("count");
+  const resultEl = document.getElementById("result");
+  const qEl = document.getElementById("question");
+  const fileEl = document.getElementById("file-input");
+
+  const SAMPLE = "社区图书馆数字阅读服务试运行说明\n\n" +
+    "为提升居民阅读便利性，社区图书馆自 2026 年 10 月 1 日起试运行数字阅读服务，试运行期为三个月。" +
+    "服务面向本社区持证读者开放，读者可使用读者证号登录，每次最多可借阅 5 册电子图书，借期 14 天。" +
+    "电子资源包含电子图书与期刊两大类，试运行初期收录电子图书 1200 册、期刊 300 种。" +
+    "平台每日 22:00 至次日 6:00 进行系统维护，维护期间暂停借阅与续借操作。" +
+    "截至 11 月 30 日，累计注册使用 386 人，借阅总量 2140 册次。" +
+    "读者如遇登录或借阅问题，可在开放时间到一层服务台咨询，或拨打服务电话 010-12345678。" +
+    "试运行结束后将结合使用反馈决定是否正式上线。";
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function charLen(s) { return Array.from(String(s || "")).length; }
+  function cutChars(s, n) { const a = Array.from(String(s || "")); return a.length > n ? a.slice(0, n).join("") : String(s || ""); }
+
+  function prepare(raw) {
+    const lines = raw.replace(/\r\n?/g, "\n").split("\n")
+      .map(function (l) { return l.replace(/\s+/g, " ").trim(); }).filter(Boolean);
+    const cleaned = lines.join("\n");
+    const chunks = [];
+    let buf = "";
+    lines.forEach(function (line) {
+      if (buf && charLen(buf) + charLen(line) + 1 > CHUNK_SIZE) { chunks.push(buf); buf = line; }
+      else { buf = buf ? buf + "\n" + line : line; }
+    });
+    if (buf) chunks.push(buf);
+    const sentences = [];
+    lines.forEach(function (line) {
+      line.split(/(?<=[。！？!?；;])/).forEach(function (s) {
+        const t = s.trim();
+        if (charLen(t) >= 8) sentences.push(t);
+      });
+    });
+    return { cleaned: cleaned, char_count: charLen(cleaned), line_count: lines.length,
+      chunk_count: chunks.length, chunks: chunks, sentences: sentences };
+  }
+
+  function validate(raw) {
+    if (!raw) return '<span class="tag warn">无法阅读</span>输入文本为空，请先粘贴文本或载入文件。';
+    if (charLen(raw) > MAX_CHARS) return '<span class="tag warn">超出上限</span>文本共 ' + charLen(raw) +
+      ' 字，超过单次上限 ' + MAX_CHARS + ' 字，请分段提交。';
+    return "";
+  }
+
+  function footerOf(p) {
+    return '<div class="footer-line">字数：' + p.char_count + ' 字｜行数：' + p.line_count +
+      '｜分块：' + p.chunk_count + '（纯本地统计，未联网）</div>';
+  }
+
+  function pointsHtml(sentences, limit) {
+    return '<ol class="points">' + sentences.slice(0, limit).map(function (s) {
+      return "<li>" + esc(s) + "</li>";
+    }).join("") + "</ol>";
+  }
+
+  function run(task, question) {
+    const raw = rawEl.value.trim();
+    const err = validate(raw);
+    if (err) { resultEl.innerHTML = err; return; }
+    const p = prepare(raw);
+    const sentences = p.sentences;
+
+    if (task === "stats") {
+      resultEl.innerHTML = '<span class="tag">本地统计</span><p class="conclusion">' +
+        p.char_count + " 字，" + p.line_count + " 行，" + p.chunk_count + " 个分块。</p>" + footerOf(p);
+      return;
+    }
+    if (task === "chunks") {
+      let html = '<span class="tag">本地分块</span><p class="conclusion">共 ' + p.chunk_count + " 个分块：</p>";
+      p.chunks.forEach(function (c, i) {
+        html += '<div class="chunk-box"><div class="chunk-label">第 ' + (i + 1) + " 块（" + charLen(c) +
+          " 字）</div>" + esc(cutChars(c, 200)) + (charLen(c) > 200 ? "…" : "") + "</div>";
+      });
+      resultEl.innerHTML = html + footerOf(p);
+      return;
+    }
+    if (task === "summary") {
+      const title = p.cleaned.split("\n")[0];
+      resultEl.innerHTML = '<span class="tag">文本总结</span><p class="conclusion">' +
+        (sentences.length ? "结论：" + esc(cutChars(title, 60)) : "结论：原文无完整句子可供概括。") +
+        "</p>" + pointsHtml(sentences, 5) + footerOf(p);
+      return;
+    }
+    if (task === "key_points") {
+      resultEl.innerHTML = '<span class="tag">关键要点</span><p class="conclusion">以下要点均可在原文定位：</p>' +
+        pointsHtml(sentences, 5) + footerOf(p);
+      return;
+    }
+    if (task === "qa") {
+      const q = (question || "").trim();
+      if (!q) { resultEl.innerHTML = '<span class="tag warn">需要问题</span>请先输入基于原文的问题。'; return; }
+      const stop = new Set(["什么", "怎么", "哪些", "是否", "可以", "支持", "请问", "一下", "吗", "呢", "的", "了",
+        "是", "有", "和", "与", "在", "对", "多少", "几册", "怎么", "如何", "？", "?", "。"]);
+      const grams = [];
+      (q.match(/[A-Za-z0-9]+|[\u4e00-\u9fa5]{2,}/g) || []).forEach(function (t) {
+        if (/^[\u4e00-\u9fa5]+$/.test(t)) {
+          for (let i = 0; i + 2 <= t.length; i++) grams.push(t.slice(i, i + 2));
+        } else grams.push(t.toUpperCase());
+      });
+      const meaningful = grams.filter(function (g) { return !stop.has(g); });
+      const upRaw = raw.toUpperCase();
+      const topicTerms = ["PDF", "EPUB", "收费", "免费", "价格", "费用", "下载", "离线", "安卓", "苹果", "APP", "微信", "会员", "退款"];
+      const missingTopic = topicTerms.some(function (t) {
+        return q.toUpperCase().indexOf(t) >= 0 && upRaw.indexOf(t) < 0;
+      });
+      const hit = !missingTopic && meaningful.some(function (g) { return upRaw.indexOf(g) >= 0; });
+      if (!hit || !meaningful.length || !sentences.length) {
+        resultEl.innerHTML = '<span class="tag warn">原文未提及</span>依据原文未找到对应内容，不凭常识补充。' + footerOf(p);
+        return;
+      }
+      const df = {};
+      meaningful.forEach(function (g) {
+        df[g] = sentences.filter(function (s) { return s.toUpperCase().indexOf(g) >= 0; }).length;
+      });
+      const ranked = sentences.map(function (s) {
+        const up = s.toUpperCase();
+        const score = meaningful.reduce(function (acc, g) {
+          return acc + (up.indexOf(g) >= 0 ? 1 / (1 + (df[g] || 0)) : 0);
+        }, 0);
+        return { s: s, score: score };
+      }).filter(function (x) { return x.score > 0; })
+        .sort(function (a, b) { return b.score - a.score; }).slice(0, 2);
+      if (!ranked.length) {
+        resultEl.innerHTML = '<span class="tag warn">原文未提及</span>依据原文未找到对应内容，不凭常识补充。' + footerOf(p);
+        return;
+      }
+      resultEl.innerHTML = '<span class="tag">原文依据</span>' + pointsHtml(ranked.map(function (x) { return x.s; }), 2) +
+        footerOf(p);
+    }
+  }
+
+  function updateCount() {
+    const n = charLen(rawEl.value.trim());
+    countEl.textContent = "当前 " + n + " 字";
+    countEl.classList.toggle("over", n > MAX_CHARS);
+  }
+  rawEl.addEventListener("input", updateCount);
+  document.getElementById("btn-sample").addEventListener("click", function () {
+    rawEl.value = SAMPLE; updateCount();
+    resultEl.innerHTML = '<div class="placeholder">示例已载入，点击「总结」或「提炼要点」试试。</div>';
+  });
+  document.getElementById("btn-clear").addEventListener("click", function () {
+    rawEl.value = ""; qEl.value = ""; updateCount();
+    resultEl.innerHTML = '<div class="placeholder">载入文本后，点击上方按钮执行阅读；也可在下方直接基于原文提问。</div>';
+  });
+  document.getElementById("btn-pick").addEventListener("click", function () { fileEl.click(); });
+  fileEl.addEventListener("change", function () {
+    const f = fileEl.files && fileEl.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = function () {
+      rawEl.value = String(reader.result || ""); updateCount();
+      resultEl.innerHTML = '<div class="placeholder">已载入 ' + esc(f.name) + '，点击上方按钮开始阅读。</div>';
+    };
+    reader.onerror = function () { resultEl.innerHTML = '<span class="tag warn">读取失败</span>请确认文件为 UTF-8 编码的纯文本。'; };
+    reader.readAsText(f, "utf-8");
+    fileEl.value = "";
+  });
+  document.querySelectorAll("[data-task]").forEach(function (b) {
+    b.addEventListener("click", function () { run(b.getAttribute("data-task"), ""); });
+  });
+  function submitQA() { run("qa", qEl.value.trim()); }
+  document.getElementById("btn-ask").addEventListener("click", submitQA);
+  qEl.addEventListener("keydown", function (e) { if (e.key === "Enter") submitQA(); });
+  updateCount();
+})();
+</script>
+</body>
+</html>

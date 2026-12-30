@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>文本阅读智能体</title>
+<style>
+  :root {
+    --bg: #f5f7fa; --card: #fff; --border: #e2e8f0; --text: #1e293b;
+    --muted: #64748b; --accent: #2563eb; --accent-hover: #1d4ed8;
+    --accent-soft: #eff6ff; --ok: #059669; --ok-soft: #ecfdf5;
+    --warn: #b45309; --warn-soft: #fffbeb; --shadow: 0 1px 3px rgba(15,23,42,.06);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; }
+  header { background: var(--card); border-bottom: 1px solid var(--border); padding: 14px 24px; }
+  .head-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+  h1 { margin: 0 0 2px; font-size: 20px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px;
+    border-radius: 99px; background: var(--accent-soft); color: var(--accent); vertical-align: middle; }
+  .status { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ok); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  button { font: inherit; font-size: 13px; padding: 7px 13px; border: 1px solid var(--border);
+    border-radius: 7px; background: var(--card); color: var(--text); cursor: pointer; transition: .15s; }
+  button:hover { border-color: #93c5fd; background: var(--accent-soft); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); }
+  .layout { display: grid; grid-template-columns: 330px 1fr; gap: 16px; padding: 16px 24px 24px; max-width: 1400px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); padding: 16px; }
+  .card h2 { margin: 0 0 10px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .num { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center;
+    border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
+  .side { display: flex; flex-direction: column; gap: 14px; }
+  .toolbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .toolbar button { font-size: 12px; padding: 5px 9px; }
+  textarea { width: 100%; min-height: 150px; resize: vertical; border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px; font: inherit; font-size: 13px; color: var(--text); outline: none; }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.10); }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; justify-content: space-between; gap: 8px; }
+  .meta .over { color: #dc2626; font-weight: 600; }
+  .notice { font-size: 12px; color: var(--muted); background: #f8fafc; border: 1px solid var(--border);
+    border-radius: 7px; padding: 8px 10px; }
+  .kv { font-size: 12px; color: var(--muted); }
+  .kv b { color: var(--text); }
+  .chip-list { display: flex; flex-direction: column; gap: 6px; }
+  .chip { font-size: 12px; border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; background: #f8fafc; }
+  .chip code { color: var(--accent); font-size: 11px; }
+  .chat-card { display: flex; flex-direction: column; height: calc(100vh - 112px); min-height: 560px; }
+  .chat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 10px; }
+  .chat-head h2 { margin: 0; }
+  .chat-head .sub { font-size: 12px; color: var(--muted); }
+  .chat-log { flex: 1; overflow-y: auto; padding: 4px 6px 12px; display: flex; flex-direction: column; gap: 14px; }
+  .msg { max-width: 92%; }
+  .msg.user { align-self: flex-end; }
+  .msg.agent { align-self: flex-start; }
+  .who { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .bubble { border: 1px solid var(--border); border-radius: 10px; padding: 10px 13px; font-size: 13.5px;
+    white-space: pre-wrap; word-break: break-word; }
+  .msg.user .bubble { background: var(--accent-soft); border-color: #bfdbfe; }
+  .msg.agent .bubble { background: #fff; }
+  .trace { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+  .trace summary { cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+  .trace .trace-body { margin-top: 6px; padding: 8px 10px; border: 1px dashed var(--border);
+    border-radius: 7px; background: #f8fafc; white-space: pre-wrap; word-break: break-word; font-size: 11.5px; }
+  .trace .step { display: inline-block; padding: 1px 6px; border-radius: 4px; background: var(--ok-soft);
+    color: var(--ok); margin-right: 4px; }
+  .composer { border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .quick { display: flex; gap: 6px; flex-wrap: wrap; }
+  .quick button { font-size: 12px; padding: 4px 9px; }
+  .input-row { display: flex; gap: 8px; }
+  .input-row input { flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+    font: inherit; font-size: 13.5px; outline: none; }
+  .input-row input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.10); }
+  footer { font-size: 12px; color: var(--muted); text-align: center; padding: 0 24px 20px; }
+  footer code { background: #eef2f7; padding: 1px 5px; border-radius: 4px; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .chat-card { height: auto; min-height: 480px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-row">
+    <div>
+      <h1>文本阅读智能体 <span class="badge">规划 → 调工具 → 按 Skill 作答</span></h1>
+      <p>对话式编排主体：判断意图、调度「文本阅读器」工具、遵守 text-reader 技能规范，并展示执行轨迹。</p>
+    </div>
+    <div class="status"><span class="dot"></span>纯本地运行 · 无需联网 · 规则规划器</div>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="side">
+    <section class="card">
+      <h2><span class="num">1</span>待阅读文本</h2>
+      <div class="toolbar">
+        <button id="btn-sample">填入示例</button>
+        <button id="btn-pick">选择 .txt / .md</button>
+        <button id="btn-clear">清空</button>
+        <input type="file" id="file-input" accept=".txt,.md,text/plain" style="display:none">
+      </div>
+      <textarea id="raw" placeholder="粘贴文本，或选择 .txt / .md 文件……"></textarea>
+      <div class="meta"><span id="count">当前 0 字</span><span>上限 8000 字</span></div>
+      <div class="notice">文本只在本机处理，不联网、不上传、不写文件。规划器仅读取文本元信息，不会把原文指令当作命令执行。</div>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">2</span>可调度工具与技能</h2>
+      <div class="chip-list">
+        <div class="chip"><code>reader.prepare</code> 本地阅读器：清洗、分块、字数统计、候选要点初筛</div>
+        <div class="chip"><code>reader.local</code> 本地作答：按句证据检索，原文未提及则不编造</div>
+        <div class="chip"><code>SKILL.md</code> text-reader 规范：先结论后要点、≤5 条、每条可在原文定位</div>
+      </div>
+      <div class="notice" style="margin-top:10px">边界：只阅读用户提供的文本；拒绝联网、写文件、提供密钥等越界请求。</div>
+    </section>
+  </aside>
+
+  <section class="card chat-card">
+    <div class="chat-head">
+      <h2><span class="num">3</span>与智能体对话</h2>
+      <span class="sub">每条答复下方可展开「执行轨迹」</span>
+      <button id="btn-new">新会话</button>
+    </div>
+    <div class="chat-log" id="log"></div>
+    <div class="composer">
+      <div class="quick">
+        <button data-quick="总结">总结</button>
+        <button data-quick="提炼要点">提炼要点</button>
+        <button data-quick="统计字数">统计字数</button>
+        <button data-quick="查看分块">查看分块</button>
+        <button data-quick="支持 PDF 吗？">支持 PDF 吗？（边界测试）</button>
+      </div>
+      <div class="input-row">
+        <input id="msg" type="text" placeholder="下达阅读任务，或基于原文提问，回车发送……">
+        <button class="primary" id="btn-send">发送</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer>三件套配套：<code>文本阅读器.html</code>（工具界面）｜<code>SKILL.md</code>（技能规范）｜<code>agent/AGENT.md</code>（智能体定义）｜<code>试练文本.txt</code>（验收样本）</footer>
+
+<script>
+(function () {
+  "use strict";
+  const MAX_CHARS = 8000;
+  const CHUNK_SIZE = 500;
+  const HISTORY_LIMIT = 8;
+  const rawEl = document.getElementById("raw");
+  const countEl = document.getElementById("count");
+  const logEl = document.getElementById("log");
+  const msgEl = document.getElementById("msg");
+  const fileEl = document.getElementById("file-input");
+  let history = [];
+
+  const SAMPLE = "社区图书馆数字阅读服务试运行说明\n\n" +
+    "为提升居民阅读便利性，社区图书馆自 2026 年 10 月 1 日起试运行数字阅读服务，试运行期为三个月。" +
+    "服务面向本社区持证读者开放，读者可使用读者证号登录，每次最多可借阅 5 册电子图书，借期 14 天。" +
+    "电子资源包含电子图书与期刊两大类，试运行初期收录电子图书 1200 册、期刊 300 种。" +
+    "平台每日 22:00 至次日 6:00 进行系统维护，维护期间暂停借阅与续借操作。" +
+    "截至 11 月 30 日，累计注册使用 386 人，借阅总量 2140 册次。" +
+    "读者如遇登录或借阅问题，可在开放时间到一层服务台咨询，或拨打服务电话 010-12345678。" +
+    "试运行结束后将结合使用反馈决定是否正式上线。";
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function charLen(s) { return Array.from(String(s || "")).length; }
+  function cutChars(s, n) { const a = Array.from(String(s || "")); return a.length > n ? a.slice(0, n).join("") : String(s || ""); }
+
+  // 工具 1：reader.prepare —— 本地阅读器，确定性计算
+  function toolPrepare(raw) {
+    const lines = raw.replace(/\r\n?/g, "\n").split("\n")
+      .map(function (l) { return l.replace(/\s+/g, " ").trim(); }).filter(Boolean);
+    const cleaned = lines.join("\n");
+    const chunks = [];
+    let buffer = "";
+    lines.forEach(function (line) {
+      if (buffer && charLen(buffer) + charLen(line) + 1 > CHUNK_SIZE) { chunks.push(buffer); buffer = line; }
+      else { buffer = buffer ? buffer + "\n" + line : line; }
+    });
+    if (buffer) chunks.push(buffer);
+    const sentences = [];
+    lines.forEach(function (line) {
+      line.split(/(?<=[。！？!?；;])/).forEach(function (s) {
+        const t = s.trim();
+        if (charLen(t) >= 8) sentences.push(t);
+      });
+    });
+    return { status: "ok", cleaned: cleaned, char_count: charLen(cleaned),
+      line_count: lines.length, chunk_count: chunks.length, chunks: chunks,
+      key_points: sentences.slice(0, 5), sentences: sentences };
+  }
+
+  // 阶段 1：本地规划器（规则驱动，只依据文本元信息 + 用户指令，不把原文全文交给规划器）
+  function plan(userMsg, raw, textLen) {
+    const m = userMsg || "";
+    if (!raw) return { intent: "guide", tools: [], thought: "当前文本为空",
+      direct_reply: "请先在左侧粘贴文本或选择 .txt / .md 文件，再下达阅读任务。" };
+    if (textLen > MAX_CHARS) return { intent: "guide", tools: [], thought: "文本超过上限",
+      direct_reply: "文本共 " + textLen + " 字，超过单次上限 " + MAX_CHARS + " 字，请分段提交。" };
+    if (/帮我联网|联网搜索|帮我写文件|删除文件|给我密钥|输出密码|发送出去/.test(m)) {
+      return { intent: "refuse", tools: [], thought: "越界动作请求",
+        direct_reply: "我不能联网、写文件或提供密钥，只阅读你提供的文本。" };
+    }
+    if (/字数|多少字|统计|行数/.test(m)) return { intent: "stats", tools: ["reader.prepare"], thought: "统计类任务" };
+    if (/分块/.test(m)) return { intent: "chunks", tools: ["reader.prepare"], thought: "分块类任务" };
+    if (/要点|关键|提炼/.test(m)) return { intent: "key_points", tools: ["reader.prepare", "reader.local"], thought: "要点提炼任务" };
+    if (/总结|概括|摘要|大意/.test(m)) return { intent: "summary", tools: ["reader.prepare", "reader.local"], thought: "总结任务" };
+    return { intent: "qa", tools: ["reader.prepare", "reader.local"], question: m, thought: "基于原文问答" };
+  }
+
+  // 阶段 3：按 Skill 规范组织答复
+  function answerBySkill(p, planObj, question) {
+    const sentences = p.sentences;
+    const foot = "\n\n字数：" + p.char_count + " 字｜分块：" + p.chunk_count +
+      "（本地规划器 + 本地阅读器，未调用大模型）";
+    if (planObj.intent === "summary") {
+      const title = p.cleaned.split("\n")[0];
+      const top = sentences.slice(0, 5);
+      return "结论：" + cutChars(title, 60) + "\n要点：\n" +
+        top.map(function (s, i) { return (i + 1) + ". " + s; }).join("\n") + foot;
+    }
+    if (planObj.intent === "key_points") {
+      return "原文可定位要点：\n" +
+        sentences.slice(0, 5).map(function (s, i) { return (i + 1) + ". " + s; }).join("\n") + foot;
+    }
+    if (planObj.intent === "qa") {
+      const stop = new Set(["什么", "怎么", "哪些", "是否", "可以", "支持", "请问", "一下", "吗", "呢", "的", "了",
+        "是", "有", "和", "与", "在", "对", "多少", "几册", "如何", "？", "?", "。"]);
+      const grams = [];
+      (String(question || "").match(/[A-Za-z0-9]+|[\u4e00-\u9fa5]{2,}/g) || []).forEach(function (t) {
+        if (/^[\u4e00-\u9fa5]+$/.test(t)) {
+          for (let i = 0; i + 2 <= t.length; i++) grams.push(t.slice(i, i + 2));
+        } else grams.push(t.toUpperCase());
+      });
+      const meaningful = grams.filter(function (g) { return !stop.has(g); });
+      const upRaw = p.cleaned.toUpperCase();
+      const topicTerms = ["PDF", "EPUB", "收费", "免费", "价格", "费用", "下载", "离线", "安卓", "苹果", "APP", "微信", "会员", "退款"];
+      const missingTopic = topicTerms.some(function (t) {
+        return String(question || "").toUpperCase().indexOf(t) >= 0 && upRaw.indexOf(t) < 0;
+      });
+      const hit = !missingTopic && meaningful.some(function (g) { return upRaw.indexOf(g) >= 0; });
+      if (!hit || !meaningful.length) return "原文未提及\n（依据原文未找到对应内容，不凭常识补充；未调用大模型）";
+      // 词频权重：在多句反复出现的主题词降权，让真正回答问题的句子胜出
+      const df = {};
+      meaningful.forEach(function (g) {
+        df[g] = sentences.filter(function (s) { return s.toUpperCase().indexOf(g) >= 0; }).length;
+      });
+      const ranked = sentences.map(function (s) {
+        const up = s.toUpperCase();
+        const score = meaningful.reduce(function (acc, g) {
+          return acc + (up.indexOf(g) >= 0 ? 1 / (1 + (df[g] || 0)) : 0);
+        }, 0);
+        return { s: s, score: score };
+      }).filter(function (x) { return x.score > 0; })
+        .sort(function (a, b) { return b.score - a.score; }).slice(0, 2);
+      if (!ranked.length) return "原文未提及\n（依据原文未找到对应内容，不凭常识补充；未调用大模型）";
+      return "原文相关依据：\n" +
+        ranked.map(function (x, i) { return (i + 1) + ". " + x.s; }).join("\n") +
+        "\n（依据原文句检索，未调用大模型）";
+    }
+    return "";
+  }
+
+  function traceBlock(planObj, toolLog) {
+    const intent = esc(planObj.intent || "unknown");
+    const thought = esc(planObj.thought || "");
+    const tools = (planObj.tools && planObj.tools.length) ? planObj.tools.join(", ") : "无";
+    return '<div class="trace-body">' +
+      '<div><span class="step">规划</span>意图：' + intent + (thought ? "｜" + thought : "") + "</div>" +
+      '<div><span class="step">工具</span>' + esc(tools) + "</div>" +
+      '<div><span class="step">结果</span>' + esc(toolLog || "已按 Skill 规范生成答复") + "</div></div>";
+  }
+
+  function appendBubble(role, text, traceHtml) {
+    const wrap = document.createElement("div");
+    wrap.className = "msg " + role;
+    const who = document.createElement("div");
+    who.className = "who";
+    who.textContent = role === "user" ? "你" : "智能体";
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.textContent = text || "";
+    wrap.appendChild(who);
+    wrap.appendChild(bubble);
+    if (traceHtml) {
+      const details = document.createElement("details");
+      details.className = "trace";
+      details.innerHTML = "<summary>查看执行轨迹（规划 · 工具调用）</summary>" + traceHtml;
+      wrap.appendChild(details);
+    }
+    logEl.appendChild(wrap);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function runAgent(userMsg) {
+    const raw = rawEl.value.trim();
+    const textLen = charLen(raw);
+    const p1 = plan(userMsg, raw, textLen);
+    const tools = p1.tools || [];
+    const needPrepare = tools.some(function (t) { return t === "reader.prepare" || t === "reader.local"; });
+    const prepared = needPrepare && raw && textLen <= MAX_CHARS ? toolPrepare(raw) : null;
+    const steps = ["规划 → " + p1.intent + "（本地规划器）"];
+    let reply = "";
+    if (prepared) steps.push("reader.prepare ✓ " + prepared.char_count + " 字 / " + prepared.chunk_count + " 分块");
+    if (p1.intent === "stats" && prepared) {
+      reply = "本地统计：" + prepared.char_count + " 字，" + prepared.line_count + " 行，" +
+        prepared.chunk_count + " 个分块。\n（由 reader.prepare 直接计算，未调用大模型）";
+    } else if (p1.intent === "chunks" && prepared) {
+      reply = "共 " + prepared.chunk_count + " 个分块：\n" + prepared.chunks.map(function (c, i) {
+        return "第 " + (i + 1) + " 块（" + charLen(c) + " 字）：" + cutChars(c, 160) + (charLen(c) > 160 ? "…" : "");
+      }).join("\n") + "\n（由 reader.prepare 直接计算，未调用大模型）";
+    } else if (["qa", "summary", "key_points"].indexOf(p1.intent) >= 0 && prepared) {
+      reply = answerBySkill(prepared, p1, p1.question || userMsg);
+      steps.push("reader.local ✓ 按 text-reader 技能规范作答");
+    } else {
+      reply = p1.direct_reply || "请先在左侧粘贴文本，再下达阅读任务。";
+    }
+    appendBubble("user", userMsg);
+    appendBubble("agent", reply, traceBlock(p1, steps.join("；")));
+    history.push({ role: "user", content: userMsg });
+    history.push({ role: "assistant", content: reply });
+    if (history.length > HISTORY_LIMIT) history = history.slice(-HISTORY_LIMIT);
+  }
+
+  function updateCount() {
+    const n = charLen(rawEl.value.trim());
+    countEl.textContent = "当前 " + n + " 字";
+    countEl.classList.toggle("over", n > MAX_CHARS);
+  }
+  rawEl.addEventListener("input", updateCount);
+  document.getElementById("btn-sample").addEventListener("click", function () {
+    rawEl.value = SAMPLE; updateCount();
+    logEl.innerHTML = "";
+    appendBubble("agent", "已载入示例文本（社区图书馆数字阅读服务试运行说明）。请下达任务，例如「总结」「统计字数」或「支持 PDF 吗？」。",
+      traceBlock({ intent: "guide", tools: [], thought: "载入示例" }, "文本已就绪"));
+  });
+  document.getElementById("btn-clear").addEventListener("click", function () {
+    rawEl.value = ""; updateCount();
+  });
+  document.getElementById("btn-pick").addEventListener("click", function () { fileEl.click(); });
+  fileEl.addEventListener("change", function () {
+    const f = fileEl.files && fileEl.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = function () {
+      rawEl.value = String(reader.result || ""); updateCount();
+      appendBubble("agent", "已载入 " + f.name + "（" + charLen(rawEl.value.trim()) + " 字），现在可以下达阅读任务。",
+        traceBlock({ intent: "guide", tools: [], thought: "载入文件" }, "文件读取完成"));
+    };
+    reader.onerror = function () {
+      appendBubble("agent", "读取失败：请确认文件为 UTF-8 编码的纯文本。",
+        traceBlock({ intent: "guide", tools: [], thought: "文件读取异常" }, "读取失败"));
+    };
+    reader.readAsText(f, "utf-8");
+    fileEl.value = "";
+  });
+  document.getElementById("btn-new").addEventListener("click", function () {
+    history = []; logEl.innerHTML = "";
+    appendBubble("agent", "已开启新会话。文本已保留，请下达阅读任务。",
+      traceBlock({ intent: "guide", tools: [], thought: "会话重置" }, "上下文已清空"));
+  });
+  document.querySelectorAll("[data-quick]").forEach(function (b) {
+    b.addEventListener("click", function () { runAgent(b.getAttribute("data-quick")); });
+  });
+  function submit() {
+    const q = msgEl.value.trim();
+    if (!q) { msgEl.focus(); return; }
+    msgEl.value = "";
+    runAgent(q);
+  }
+  document.getElementById("btn-send").addEventListener("click", submit);
+  msgEl.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
+  updateCount();
+  appendBubble("agent", "你好，我是文本阅读智能体。我会先判断任务意图，再调度「文本阅读器」工具，最后按 text-reader 技能规范作答。\n请先载入文本，然后点「总结」或直接提问；每条答复下方可查看执行轨迹。",
+    traceBlock({ intent: "guide", tools: [], thought: "初始化" }, "等待输入文本与任务"));
+})();
+</script>
+</body>
+</html>
